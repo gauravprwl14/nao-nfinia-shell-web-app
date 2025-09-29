@@ -1,0 +1,123 @@
+name: nao-configuration-multi-tenant-nonprod-cicd
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_branch:
+        description: 'Source branch to build from'
+        required: true
+        default: 'dev'
+        type: string
+      duplo_tenant:
+        description: 'Duplo tenant for deployment (e.g. common-nao)'
+        required: true
+        type: string
+      service_name:
+        description: 'Service name (e.g. nao-shell-app)'
+        required: true
+        default: 'nao-shell-app'
+        type: string
+      version:
+        description: 'Version number'
+        required: true
+        default: '1.0.0'
+        type: string
+      cicd_branch:
+        description: 'Branch to get Dockerfiles from'
+        required: true
+        default: 'main'
+        type: string
+
+env:
+  BUILD_BRANCH: ${{ github.event.inputs.build_branch }}
+  DUPLO_TENANT: ${{ github.event.inputs.duplo_tenant }}
+  SERVICE_NAME: ${{ github.event.inputs.service_name }}
+  VERSION:      ${{ github.event.inputs.version }}
+  CICD_BRANCH:  ${{ github.event.inputs.cicd_branch }}
+  DUPLO_HOST:   ${{ vars.DUPLO_NON_PROD_HOST }}
+  DUPLO_TOKEN:  ${{ secrets.DUPLO_TOKEN_DEV }}
+  ECR_REPO:     ${{ vars.PROD_ECR_REPO }}
+
+jobs:
+  build:
+    name: Build CI/CD
+    runs-on: [self-hosted, linux, x64, ubuntu-1]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Clean repo folder
+        run: |
+          echo "Cleaning current repo workspace"
+          sudo rm -rf "$GITHUB_WORKSPACE"/*
+          sudo rm -rf "$GITHUB_WORKSPACE"/.* 2>/dev/null || true
+
+      - name: Initial repository checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.BUILD_BRANCH }}
+          fetch-depth: 0
+          clean: true
+
+
+      - name: Duplo Setup
+        uses: duplocloud/actions@main
+
+      - name: Login to Amazon ECR
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2
+        with:
+          registries: ${{ vars.AWS_ACCOUNT_ID_PROD }}
+          mask-password: true
+
+      - name: Set custom version
+        run: echo "APP_VERSION=${{ env.VERSION }}-$(date +%Y%m%d).${{ github.run_number }}" >> $GITHUB_ENV
+
+      - name: Set up Docker Buildx (only if not exists)
+        run: |
+          if ! docker buildx inspect multi-builder &>/dev/null; then
+            docker buildx create --use --name multi-builder --driver docker-container
+            echo "Buildx builder 'multi-builder' created and set as default."
+          else
+            docker buildx use multi-builder
+            echo "Using existing Buildx builder 'multi-builder'."
+          fi
+
+      - name: Build and Push Docker Image
+        run: |
+          docker buildx build --platform linux/amd64 \
+            -t ${{ env.ECR_REPO }}/nao-shell-app:${{ env.APP_VERSION }} \
+            --push .
+
+    outputs:
+      image: "${{ env.ECR_REPO }}/nao-shell-app:${{ env.APP_VERSION }}"
+
+  deploy:
+    name: Deploy CI/CD
+    runs-on: [self-hosted, linux, x64, ubuntu-1]
+    needs: build
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Duplo Setup
+        uses: duplocloud/actions/setup@v0.0.5
+
+      - name: Update nao-shell-app service image 
+        uses: duplocloud/actions/update-service@v0.0.5
+        with:
+          service: ${{ env.SERVICE_NAME }}
+          image: ${{ needs.build.outputs.image }}
+
+      - name: Deployment Summary
+        run: |
+          echo "Deployment Summary:"
+          echo "================================"
+          echo "Duplo Tenant: ${{ env.DUPLO_TENANT }}"
+          echo "Version: ${{ env.APP_VERSION }}"
+          echo "Service: ${{ env.SERVICE_NAME }}"
+          echo "Build Branch: ${{ env.BUILD_BRANCH }}"
+          echo "CICD Branch: ${{ env.CICD_BRANCH }}"
+          echo "Image: ${{ needs.build.outputs.image }}"
+          echo "================================"
+          echo "Deployment completed successfully!"
