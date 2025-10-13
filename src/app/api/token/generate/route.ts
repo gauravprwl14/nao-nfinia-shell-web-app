@@ -126,7 +126,7 @@ export async function POST(
     const combinedPayload: CombinedPayload = {
       // Spread session payload, excluding potential overlaps if needed
       session: sessionPayload,
-      ...userPayload,
+      user: { ...userPayload },
       // Nest user payload as per PRD section 8 and 10.1
       // Required fields from CombinedPayload type
       // identityKey: userPayload.identityKey || "",
