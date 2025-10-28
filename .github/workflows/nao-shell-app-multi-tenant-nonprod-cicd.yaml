@@ -34,8 +34,6 @@ env:
   SERVICE_NAME: ${{ github.event.inputs.service_name }}
   VERSION:      ${{ github.event.inputs.version }}
   CICD_BRANCH:  ${{ github.event.inputs.cicd_branch }}
-  DUPLO_HOST:   ${{ vars.DUPLO_NON_PROD_HOST }}
-  DUPLO_TOKEN:  ${{ secrets.DUPLO_TOKEN_DEV }}
   ECR_REPO:     ${{ vars.PROD_ECR_REPO }}
 
 jobs:
