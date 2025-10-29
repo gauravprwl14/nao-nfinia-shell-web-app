@@ -69,11 +69,6 @@ jobs:
           registries: ${{ vars.AWS_ACCOUNT_ID_PROD }}
           mask-password: true
 
-      - name: Verify ECR Access
-        run: |
-          echo "Verifying ECR access for prod account..."
-          aws ecr describe-repositories --registry-id ${{ vars.AWS_ACCOUNT_ID_PROD }} --region us-west-2 || true
-
       - name: Set custom version
         run: echo "APP_VERSION=${{ env.VERSION }}-$(date +%Y%m%d).${{ github.run_number }}" >> $GITHUB_ENV
 
