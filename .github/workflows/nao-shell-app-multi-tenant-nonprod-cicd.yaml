@@ -34,6 +34,8 @@ env:
   SERVICE_NAME: ${{ github.event.inputs.service_name }}
   VERSION:      ${{ github.event.inputs.version }}
   CICD_BRANCH:  ${{ github.event.inputs.cicd_branch }}
+  DUPLO_HOST:   ${{ vars.DUPLO_NON_PROD_HOST }}
+  DUPLO_TOKEN:  ${{ secrets.DUPLO_TOKEN_DEV }}
   ECR_REPO:     ${{ vars.PROD_ECR_REPO }}
 
 jobs:
@@ -57,9 +59,13 @@ jobs:
           fetch-depth: 0
           clean: true
 
-
       - name: Duplo Setup
         uses: duplocloud/actions@main
+
+      - name: Check AWS Account Identity
+        run: |
+          echo "Checking current AWS account..."
+          aws sts get-caller-identity || true
 
       - name: Login to Amazon ECR
         id: login-ecr
@@ -68,54 +74,59 @@ jobs:
           registries: ${{ vars.AWS_ACCOUNT_ID_PROD }}
           mask-password: true
 
-      - name: Set custom version
-        run: echo "APP_VERSION=${{ env.VERSION }}-$(date +%Y%m%d).${{ github.run_number }}" >> $GITHUB_ENV
-
-      - name: Set up Docker Buildx (only if not exists)
+      - name: Verify ECR Access
         run: |
-          if ! docker buildx inspect multi-builder &>/dev/null; then
-            docker buildx create --use --name multi-builder --driver docker-container
-            echo "Buildx builder 'multi-builder' created and set as default."
-          else
-            docker buildx use multi-builder
-            echo "Using existing Buildx builder 'multi-builder'."
-          fi
+          echo "Verifying ECR access for prod account..."
+          aws ecr describe-repositories --registry-id ${{ vars.AWS_ACCOUNT_ID_PROD }} --region us-west-2 || true
 
-      - name: Build and Push Docker Image
-        run: |
-          docker buildx build --platform linux/amd64 \
-            -t ${{ env.ECR_REPO }}/nao-shell-app:${{ env.APP_VERSION }} \
-            --push .
+  #     - name: Set custom version
+  #       run: echo "APP_VERSION=${{ env.VERSION }}-$(date +%Y%m%d).${{ github.run_number }}" >> $GITHUB_ENV
 
-    outputs:
-      image: "${{ env.ECR_REPO }}/nao-shell-app:${{ env.APP_VERSION }}"
+  #     - name: Set up Docker Buildx (only if not exists)
+  #       run: |
+  #         if ! docker buildx inspect multi-builder &>/dev/null; then
+  #           docker buildx create --use --name multi-builder --driver docker-container
+  #           echo "Buildx builder 'multi-builder' created and set as default."
+  #         else
+  #           docker buildx use multi-builder
+  #           echo "Using existing Buildx builder 'multi-builder'."
+  #         fi
 
-  deploy:
-    name: Deploy CI/CD
-    runs-on: [self-hosted, linux, x64, ubuntu-1]
-    needs: build
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - name: Duplo Setup
-        uses: duplocloud/actions/setup@v0.0.5
+  #     - name: Build and Push Docker Image
+  #       run: |
+  #         docker buildx build --platform linux/amd64 \
+  #           -t ${{ env.ECR_REPO }}/nao-shell-app:${{ env.APP_VERSION }} \
+  #           --push .
 
-      - name: Update nao-shell-app service image 
-        uses: duplocloud/actions/update-service@v0.0.5
-        with:
-          service: ${{ env.SERVICE_NAME }}
-          image: ${{ needs.build.outputs.image }}
+  #   outputs:
+  #     image: "${{ env.ECR_REPO }}/nao-shell-app:${{ env.APP_VERSION }}"
 
-      - name: Deployment Summary
-        run: |
-          echo "Deployment Summary:"
-          echo "================================"
-          echo "Duplo Tenant: ${{ env.DUPLO_TENANT }}"
-          echo "Version: ${{ env.APP_VERSION }}"
-          echo "Service: ${{ env.SERVICE_NAME }}"
-          echo "Build Branch: ${{ env.BUILD_BRANCH }}"
-          echo "CICD Branch: ${{ env.CICD_BRANCH }}"
-          echo "Image: ${{ needs.build.outputs.image }}"
-          echo "================================"
-          echo "Deployment completed successfully!"
+  # deploy:
+  #   name: Deploy CI/CD
+  #   runs-on: [self-hosted, linux, x64, ubuntu-1]
+  #   needs: build
+  #   defaults:
+  #     run:
+  #       shell: bash
+  #   steps:
+  #     - name: Duplo Setup
+  #       uses: duplocloud/actions/setup@v0.0.5
+
+  #     - name: Update nao-shell-app service image 
+  #       uses: duplocloud/actions/update-service@v0.0.5
+  #       with:
+  #         service: ${{ env.SERVICE_NAME }}
+  #         image: ${{ needs.build.outputs.image }}
+
+  #     - name: Deployment Summary
+  #       run: |
+  #         echo "Deployment Summary:"
+  #         echo "================================"
+  #         echo "Duplo Tenant: ${{ env.DUPLO_TENANT }}"
+  #         echo "Version: ${{ env.APP_VERSION }}"
+  #         echo "Service: ${{ env.SERVICE_NAME }}"
+  #         echo "Build Branch: ${{ env.BUILD_BRANCH }}"
+  #         echo "CICD Branch: ${{ env.CICD_BRANCH }}"
+  #         echo "Image: ${{ needs.build.outputs.image }}"
+  #         echo "================================"
+  #         echo "Deployment completed successfully!"
