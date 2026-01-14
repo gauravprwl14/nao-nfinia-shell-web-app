@@ -1,4 +1,5 @@
 name: nao-configuration-multi-tenant-nonprod-cicd
+run-name: ${{ github.event.inputs.duplo_tenant }}-${{ github.event.inputs.service_name }}-${{ github.event.inputs.build_branch }}-${{ github.event.inputs.version }}
 
 on:
   workflow_dispatch:
@@ -94,6 +95,10 @@ jobs:
           registries: ${{ vars.AWS_ACCOUNT_ID_PROD }}
           mask-password: true
 
+      - name: Set tenant-specific configuration
+        run: |
+          echo "NAO_SHELL_APP_SECRET=nao-shell-app" >> $GITHUB_ENV
+
       - name: Set custom version
         run: echo "APP_VERSION=${{ env.VERSION }}-$(date +%Y%m%d).${{ github.run_number }}" >> $GITHUB_ENV
 
@@ -103,6 +108,18 @@ jobs:
 
       - name: Build and Push Docker Image
         run: |
+          echo "🔐 Fetching secrets from Duplo..."
+          duploctl secret find ${{ env.NAO_SHELL_APP_SECRET }} --query SecretData --output json > secret.json
+          echo "::add-mask::$(cat secret.json)"
+          
+          echo "📝 Creating .env file from secrets..."
+          # Create .env file from secret.json
+          jq -r 'to_entries[] | "\(.key)=\(.value)"' secret.json > .env
+          
+          # Replace version tag placeholder if exists
+          sed -i "s/NEXT_PUBLIC_NAO_TAG_VERSION_VALUE/${{ env.APP_VERSION }}/g" .env || true
+          
+          echo "🐳 Building Docker image..."
           docker buildx build --platform linux/amd64 \
             -t ${{ env.ECR_REPO }}/nao-shell-app:${{ env.APP_VERSION }} \
             --push .
