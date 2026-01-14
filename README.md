@@ -18,7 +18,19 @@ Open [http://localhost:3000](http://localhost:3000) with your browser to see the
 
 You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Environment Variables
+
+To run this project, you will need to add the following environment variables to your `.env` file:
+
+- `NEXT_PUBLIC_AWS_SECRET`: Contains AWS credentials in JSON format.
+- `NEXT_PUBLIC_ENCRYPTED_TOKEN`: The encrypted token used for authentication.
+
+### Example `.env` file
+
+```plaintext
+NEXT_PUBLIC_AWS_SECRET='{"keys":{"enc":{"privateKey":"-----BEGIN PRIVATE KEY-----\nYOUR_PRIVATE_KEY_HERE\n-----END PRIVATE KEY-----\n"}}}'
+NEXT_PUBLIC_ENCRYPTED_TOKEN='YOUR_ENCRYPTED_TOKEN_HERE'
+```This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
 
 ## Learn More
 
