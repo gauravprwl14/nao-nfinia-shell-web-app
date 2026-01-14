@@ -1,7 +1,11 @@
+
+
+const userIdentityKey = process.env.NEXT_PUBLIC_CLIENT_IDENTITY_KEY ||   "UzJzb1lFT0gzaUdCQ3MyMU8yZmRSUT09";
+
 export const UserPayload = JSON.stringify(
   {
     user: {
-      identityKey: "UzJzb1lFT0gzaUdCQ3MyMU8yZmRSUT09",
+      identityKey: userIdentityKey,
     },
 
     // customers: [
