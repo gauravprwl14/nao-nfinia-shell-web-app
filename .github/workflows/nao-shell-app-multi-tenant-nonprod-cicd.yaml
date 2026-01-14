@@ -110,32 +110,32 @@ jobs:
     outputs:
       image: "${{ env.ECR_REPO }}/nao-shell-app:${{ env.APP_VERSION }}"
 
-  deploy:
-    name: Deploy CI/CD
-    runs-on: [self-hosted, X64, docker-build, kubernetes]
-    needs: build
-    defaults:
-      run:
-        shell: bash
-    steps:
-      - name: Duplo Setup
-        uses: duplocloud/actions/setup@v0.0.5
+  # deploy:
+  #   name: Deploy CI/CD
+  #   runs-on: [self-hosted, X64, docker-build, kubernetes]
+  #   needs: build
+  #   defaults:
+  #     run:
+  #       shell: bash
+  #   steps:
+  #     - name: Duplo Setup
+  #       uses: duplocloud/actions/setup@v0.0.5
 
-      - name: Update nao-shell-app service image 
-        uses: duplocloud/actions/update-service@v0.0.5
-        with:
-          service: ${{ env.SERVICE_NAME }}
-          image: ${{ needs.build.outputs.image }}
+  #     - name: Update nao-shell-app service image 
+  #       uses: duplocloud/actions/update-service@v0.0.5
+  #       with:
+  #         service: ${{ env.SERVICE_NAME }}
+  #         image: ${{ needs.build.outputs.image }}
 
-      - name: Deployment Summary
-        run: |
-          echo "Deployment Summary:"
-          echo "================================"
-          echo "Duplo Tenant: ${{ env.DUPLO_TENANT }}"
-          echo "Version: ${{ env.APP_VERSION }}"
-          echo "Service: ${{ env.SERVICE_NAME }}"
-          echo "Build Branch: ${{ env.BUILD_BRANCH }}"
-          echo "CICD Branch: ${{ env.CICD_BRANCH }}"
-          echo "Image: ${{ needs.build.outputs.image }}"
-          echo "================================"
-          echo "Deployment completed successfully!"
+  #     - name: Deployment Summary
+  #       run: |
+  #         echo "Deployment Summary:"
+  #         echo "================================"
+  #         echo "Duplo Tenant: ${{ env.DUPLO_TENANT }}"
+  #         echo "Version: ${{ env.APP_VERSION }}"
+  #         echo "Service: ${{ env.SERVICE_NAME }}"
+  #         echo "Build Branch: ${{ env.BUILD_BRANCH }}"
+  #         echo "CICD Branch: ${{ env.CICD_BRANCH }}"
+  #         echo "Image: ${{ needs.build.outputs.image }}"
+  #         echo "================================"
+  #         echo "Deployment completed successfully!"
