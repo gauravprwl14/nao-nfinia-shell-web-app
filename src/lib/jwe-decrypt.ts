@@ -43,7 +43,7 @@ interface JweHeader {
   alg: string;
   enc: string;
   apiKey: string;
-  [key: string]: any;
+  [key: string]: unknown;
 }
 
 /**
@@ -71,7 +71,7 @@ interface DecryptionOptions {
  * @property {Record<string, any>} jwtClaims - The standard JWT claims (iat, exp, sub, iss, etc.)
  */
 interface DecryptionResult {
-  payload: any;
+  payload: unknown;
   header: JweHeader;
   jwtClaims: {
     iat?: number;
@@ -80,7 +80,7 @@ interface DecryptionResult {
     iss?: string;
     nbf?: number;
     jti?: string;
-    [key: string]: any;
+    [key: string]: unknown;
   };
 }
 
@@ -89,11 +89,11 @@ interface DecryptionResult {
  * @function sanitizeForLogging
  * @description Sanitizes sensitive data from objects before logging.
  * @description Prevents accidental exposure of secrets in logs and log aggregation systems.
- * @param {any} obj - The object to sanitize.
- * @returns {any} The sanitized object with sensitive fields redacted.
+ * @param {unknown} obj - The object to sanitize.
+ * @returns {unknown} The sanitized object with sensitive fields redacted.
  * @privateRemarks Redacts fields containing: secret, password, token, key, ciphertext, plaintext.
  */
-const sanitizeForLogging = (obj: any): any => {
+const sanitizeForLogging = (obj: unknown): unknown => {
   const sensitiveFields = [
     "secret",
     "password",
@@ -110,7 +110,11 @@ const sanitizeForLogging = (obj: any): any => {
     return obj;
   }
 
-  const sanitized = Array.isArray(obj) ? [...obj] : { ...obj };
+  if (Array.isArray(obj)) {
+    return obj.map((item) => sanitizeForLogging(item));
+  }
+
+  const sanitized: Record<string, unknown> = { ...obj as Record<string, unknown> };
 
   for (const field in sanitized) {
     if (
@@ -187,10 +191,10 @@ const validateJweHeader = (
 /**
  * @function extractJwtClaims
  * @description Extracts standard JWT claims from the payload.
- * @param {any} payload - The JWT payload object.
- * @returns {Record<string, any>} Object containing standard JWT claims.
+ * @param {Record<string, unknown>} payload - The JWT payload object.
+ * @returns {Record<string, unknown>} Object containing standard JWT claims.
  */
-const extractJwtClaims = (payload: any): Record<string, any> => {
+const extractJwtClaims = (payload: Record<string, unknown>): Record<string, unknown> => {
   return {
     iat: payload.iat,
     exp: payload.exp,
@@ -287,8 +291,8 @@ export const decryptAndValidateJwe = async (
           ? decryptError.message
           : String(decryptError);
       const errorCode =
-        decryptError instanceof Error && (decryptError as any).code
-          ? (decryptError as any).code
+        decryptError instanceof Error && "code" in decryptError
+          ? String((decryptError as Record<string, unknown>).code)
           : "ERR_JWE_DECRYPTION_FAILED";
 
       logError("JWE decryption failed", decryptError, {
@@ -315,7 +319,7 @@ export const decryptAndValidateJwe = async (
     // === Step 3: Verify JWT Signature and Claims ===
     logInfo("Verifying JWT signature and validating claims", { clientId });
 
-    let payload: any;
+    let payload: Record<string, unknown>;
     try {
       const verifyResult = await jose.jwtVerify(
         jwt,
@@ -329,7 +333,7 @@ export const decryptAndValidateJwe = async (
 
       payload = verifyResult.payload;
 
-      const expiresAt = payload.exp
+      const expiresAt = payload.exp && typeof payload.exp === 'number'
         ? new Date(payload.exp * 1000).toISOString()
         : "N/A";
 
@@ -343,8 +347,8 @@ export const decryptAndValidateJwe = async (
           ? verifyError.message
           : String(verifyError);
       const errorCode =
-        verifyError instanceof Error && (verifyError as any).code
-          ? (verifyError as any).code
+        verifyError instanceof Error && "code" in verifyError
+          ? String((verifyError as Record<string, unknown>).code)
           : "UNKNOWN";
 
       logError("JWT verification failed", verifyError, {
@@ -502,9 +506,7 @@ const AWS_SECRET = JSON.parse(process.env.NEXT_PUBLIC_AWS_SECRET || '{}')
 
 
 const encryptedToken = process.env.NEXT_PUBLIC_ENCRYPTED_TOKEN || '';
-// const encryptedToken = "eyJhbGciOiJSU0EtT0FFUC0yNTYiLCJlbmMiOiJBMjU2R0NNIiwiYXBpS2V5IjoiWm1XUXY1d3FSTUhhV1k4b1hpZFg4bWRIcGNzekp4YmMzakkzRVNWdyJ9.PuFbi_otyZJev_jRmCB3rHNFU7N7ziCUsNUxLxFNUFJoFMQzeWdw6JqU3WXyofST-7m4JaDm6PTnpszXVH_qc7c_rBoe9X9IL30bkFnsPnqTI_qYT2apsoHDEN9C6YVKl5p613iTSRWxu2nWoH9nfI_FG6bgagSVawFAFr0GNg97IKM_vZcQK3GYCKcLVsQWJarT0NDZ8b2RgiKuJI6jIxntkXgkZaqzo9450XH7xK3pnNQi5bqn9IHkrqR1s3gc5by0DkQu-RSMG0zGkakyQ85S7lzE3UmpLzqb-E-uGF2DRJ0fWGPv8xo0Yxrh4EvQ3x3w5vXz4fMlYMiu6bjnSQ.l-gkM-WUSF4rornE.-V9leOF6mApCPWRszqFpBYz_MbOiqXnmR0k4RLpi1sL0hJ6ZGQl-wtu2d80rNm-bEIX-9e6D1XBJ_h24wrsRYmz2ZQDF6Eu1gesUrp1jEYjW8k--Ap1BaQvse1gLPgqgoAD-93Hr9vw2Yfr5_0Z2jhEX-ubXcR2wxfKOa_zxDeInbbzs8bg2PRuVRLY0ryiuxgIoBRgOLDqx2ue8VciMkss7BLiwNRjFEecDddKqq7gubnoEZ6xt137Q6nI11g7Ll4p9CH6pmyct_hmH64cPp6VDM9cUMUlXOYRNuLsP6NubL6OKR5qw6AfT0XelTEW9MiIeRBRyXvP6ymjHVZET-IMwpHZd8peGGNTP0L5YFs4B3IwgOryU-vR2R_sHuCNxvXScwQEx9NKRO4SuX2TzXdN-M0XwtSATfTuU-8IzhSYxgXdI5KJITieD0ZEKLxjlqIXZKVL80hfohND4_KmQRTJSCRMhwuUQSDU18tMiUpjaQeUl4FXh2yWDzL_BGMoTAfJspFGUOvsVI9FiNYnxVM215K9WSGbvt9GewBZxsVVXrSFcYnZcJMQANosjuNl0nPZ5AGb5dhCqqGjHBvKYfZvJ4hqzMaOagRWwJE80rDzOAfyRHdr0kmIH3aRurgt9t8cDIbmo2MwcEIDSI2xh2IQIs9lfGFVHtFODE4dh8ZVx0IKJBbjtaZF9UG-F23KbEkcEBGlPHH17GcP4eLCm5ud9MylzJxp4VojDe0IYkXAVJPgHkbiwPGR1DTBoMxoRHqZ8t-UQkcHNeCGjL0WXCVmxaWTO6WAWoIpQb6u3LbVA9UxSSmJoTzTHo025IYxbrCMCGCyYek8IWE30X2E6CYVWP0aRXyWzGqX-Bmvs9l1YdkhoWqPFK7xyy06EdZF3N236b93E9fIYYHy9mpndNhVdBlMSIOz_xezVsDiAmIaQBLxPX9pzzkeUM9salEYEFa2iSQVmPFj8zXd1WtKh6-I4wr2jtTt0avqeRpnOkCK2B96f9jTUAmxJZ1fJEZamDoxzxk2DBNcb44tgM7yxYDjXerGrcqKuhwIx8CfUEUWPoIaO0SE.PXZcV6fQNMphZzDHq89pJQ"
 const privKey = AWS_SECRET.keys?.enc?.privateKey || '';
-// const privKey = await importPrivateKeyFromPem(privKeyPem, 'RSA-OAEP-256');
 const secret = AWS_SECRET?.clientSecret
 const clientId = AWS_SECRET?.clientId || 'client-123';
 
