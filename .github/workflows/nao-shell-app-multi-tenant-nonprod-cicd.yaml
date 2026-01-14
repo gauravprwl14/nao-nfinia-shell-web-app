@@ -1,5 +1,5 @@
 name: nao-configuration-multi-tenant-nonprod-cicd
-run-name: non-prod-${{ github.event.inputs.duplo_tenant }}-${{ github.event.inputs.service_name }}-${{ github.event.inputs.build_branch }}-${{ github.event.inputs.version }}
+run-name: ${{ github.event.inputs.duplo_tenant }}-${{ github.event.inputs.service_name }}-${{ github.event.inputs.build_branch }}-${{ github.event.inputs.version }}
 
 on:
   workflow_dispatch:
