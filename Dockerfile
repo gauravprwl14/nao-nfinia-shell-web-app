@@ -2,6 +2,8 @@
 FROM 485497442574.dkr.ecr.us-west-2.amazonaws.com/node-18:18-alpine AS deps
 WORKDIR /app
 
+RUN corepack enable
+
 COPY package.json yarn.lock* ./ 
 RUN yarn install --frozen-lockfile
 
