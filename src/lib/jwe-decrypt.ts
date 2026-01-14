@@ -43,7 +43,7 @@ interface JweHeader {
   alg: string;
   enc: string;
   apiKey: string;
-  [key: string]: any;
+  [key: string]: unknown;
 }
 
 /**
@@ -71,7 +71,7 @@ interface DecryptionOptions {
  * @property {Record<string, any>} jwtClaims - The standard JWT claims (iat, exp, sub, iss, etc.)
  */
 interface DecryptionResult {
-  payload: any;
+  payload: unknown;
   header: JweHeader;
   jwtClaims: {
     iat?: number;
@@ -80,7 +80,7 @@ interface DecryptionResult {
     iss?: string;
     nbf?: number;
     jti?: string;
-    [key: string]: any;
+    [key: string]: unknown;
   };
 }
 
@@ -89,11 +89,11 @@ interface DecryptionResult {
  * @function sanitizeForLogging
  * @description Sanitizes sensitive data from objects before logging.
  * @description Prevents accidental exposure of secrets in logs and log aggregation systems.
- * @param {any} obj - The object to sanitize.
- * @returns {any} The sanitized object with sensitive fields redacted.
+ * @param {unknown} obj - The object to sanitize.
+ * @returns {unknown} The sanitized object with sensitive fields redacted.
  * @privateRemarks Redacts fields containing: secret, password, token, key, ciphertext, plaintext.
  */
-const sanitizeForLogging = (obj: any): any => {
+const sanitizeForLogging = (obj: unknown): unknown => {
   const sensitiveFields = [
     "secret",
     "password",
@@ -110,7 +110,11 @@ const sanitizeForLogging = (obj: any): any => {
     return obj;
   }
 
-  const sanitized = Array.isArray(obj) ? [...obj] : { ...obj };
+  if (Array.isArray(obj)) {
+    return obj.map((item) => sanitizeForLogging(item));
+  }
+
+  const sanitized: Record<string, unknown> = { ...obj as Record<string, unknown> };
 
   for (const field in sanitized) {
     if (
@@ -187,10 +191,10 @@ const validateJweHeader = (
 /**
  * @function extractJwtClaims
  * @description Extracts standard JWT claims from the payload.
- * @param {any} payload - The JWT payload object.
- * @returns {Record<string, any>} Object containing standard JWT claims.
+ * @param {Record<string, unknown>} payload - The JWT payload object.
+ * @returns {Record<string, unknown>} Object containing standard JWT claims.
  */
-const extractJwtClaims = (payload: any): Record<string, any> => {
+const extractJwtClaims = (payload: Record<string, unknown>): Record<string, unknown> => {
   return {
     iat: payload.iat,
     exp: payload.exp,
@@ -287,8 +291,8 @@ export const decryptAndValidateJwe = async (
           ? decryptError.message
           : String(decryptError);
       const errorCode =
-        decryptError instanceof Error && (decryptError as any).code
-          ? (decryptError as any).code
+        decryptError instanceof Error && "code" in decryptError
+          ? String((decryptError as Record<string, unknown>).code)
           : "ERR_JWE_DECRYPTION_FAILED";
 
       logError("JWE decryption failed", decryptError, {
@@ -315,7 +319,7 @@ export const decryptAndValidateJwe = async (
     // === Step 3: Verify JWT Signature and Claims ===
     logInfo("Verifying JWT signature and validating claims", { clientId });
 
-    let payload: any;
+    let payload: Record<string, unknown>;
     try {
       const verifyResult = await jose.jwtVerify(
         jwt,
@@ -329,7 +333,7 @@ export const decryptAndValidateJwe = async (
 
       payload = verifyResult.payload;
 
-      const expiresAt = payload.exp
+      const expiresAt = payload.exp && typeof payload.exp === 'number'
         ? new Date(payload.exp * 1000).toISOString()
         : "N/A";
 
@@ -343,8 +347,8 @@ export const decryptAndValidateJwe = async (
           ? verifyError.message
           : String(verifyError);
       const errorCode =
-        verifyError instanceof Error && (verifyError as any).code
-          ? (verifyError as any).code
+        verifyError instanceof Error && "code" in verifyError
+          ? String((verifyError as Record<string, unknown>).code)
           : "UNKNOWN";
 
       logError("JWT verification failed", verifyError, {

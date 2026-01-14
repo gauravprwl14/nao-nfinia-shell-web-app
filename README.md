@@ -22,14 +22,22 @@ You can start editing the page by modifying `app/page.tsx`. The page auto-update
 
 To run this project, you will need to add the following environment variables to your `.env` file:
 
+- `NEXT_PUBLIC_CLIENT_CONFIGURATIONS`: Contains client configurations with environment details, keys, and credentials in JSON format.
 - `NEXT_PUBLIC_AWS_SECRET`: Contains AWS credentials in JSON format.
 - `NEXT_PUBLIC_ENCRYPTED_TOKEN`: The encrypted token used for authentication.
+- `AUTH_USERNAME`: Username for basic authentication.
+- `AUTH_PASSWORD`: Password for basic authentication.
+- `NEXT_PUBLIC_CLIENT_IDENTITY_KEY`: Client identity key (optional).
 
 ### Example `.env` file
 
 ```plaintext
+NEXT_PUBLIC_CLIENT_CONFIGURATIONS='{"clients":[{"name":"ClientName","environments":[{"name":"dev","childDomain":"https://example.com","urlConfig":{"url":"https://example.com","pathPrefix":"","tokenParam":"ssoToken"},"keyEncryptionAlgorithm":"RSA-OAEP-256","contentEncryptionAlgorithm":"A256GCM","signAlgorithm":"HS256","clientId":"YOUR_CLIENT_ID","clientSecret":"YOUR_CLIENT_SECRET","sharedSecret":"YOUR_SHARED_SECRET","expiredTime":"30m","keys":{"sig":{"publicKey":"-----BEGIN PUBLIC KEY-----\nYOUR_PUBLIC_KEY_HERE\n-----END PUBLIC KEY-----\n"},"enc":{"publicKey":"-----BEGIN PUBLIC KEY-----\nYOUR_PUBLIC_KEY_HERE\n-----END PUBLIC KEY-----\n"}}}]}]}'
 NEXT_PUBLIC_AWS_SECRET='{"keys":{"enc":{"privateKey":"-----BEGIN PRIVATE KEY-----\nYOUR_PRIVATE_KEY_HERE\n-----END PRIVATE KEY-----\n"}}}'
 NEXT_PUBLIC_ENCRYPTED_TOKEN='YOUR_ENCRYPTED_TOKEN_HERE'
+AUTH_USERNAME='admin'
+AUTH_PASSWORD='admin'
+NEXT_PUBLIC_CLIENT_IDENTITY_KEY=''
 ```This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
 
 ## Learn More
