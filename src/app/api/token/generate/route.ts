@@ -97,8 +97,7 @@ export async function POST(
           `Configuration not found for ${clientName}/${environment}`
         );
       }
-    } catch (error: Error | unknown) {
-      // logError('Configuration error during token generation', error, { requestId, clientName, environment }); // Task 5
+    } catch (error: unknown) {
       console.error("Configuration error during token generation", error);
       return NextResponse.json<GenerateTokenErrorResponse>(
         {
@@ -123,10 +122,38 @@ export async function POST(
     const expirationSeconds =
       nowSeconds + (environmentConfig.tokenExpiration || 300); // Default 5 mins
 
+    /**
+     * @description Flatten userPayload if it contains a nested 'user' object.
+     * @description This ensures the combined payload has the correct structure with user properties
+     *              at the top level of the user object, not nested within another 'user' key.
+     */
+    type UserPayloadWithPotentialNesting = typeof userPayload & {
+      user?: Record<string, unknown>;
+    };
+    const userPayloadWithNesting =
+      userPayload as UserPayloadWithPotentialNesting;
+
+    // Check if userPayload has a nested 'user' object that needs flattening
+    const hasNestedUser = !!userPayloadWithNesting.user;
+
+    // Flatten by spreading the nested user object and parent payload
+    const flattenedUserPayload = hasNestedUser
+      ? { ...userPayloadWithNesting.user, ...userPayload }
+      : userPayload;
+
+    // Remove the nested 'user' key to avoid duplication
+    const cleanedUserPayload = { ...flattenedUserPayload } as Record<
+      string,
+      unknown
+    > & { user?: unknown };
+    if (cleanedUserPayload.user) {
+      delete cleanedUserPayload.user;
+    }
+
     const combinedPayload: CombinedPayload = {
       // Spread session payload, excluding potential overlaps if needed
       session: sessionPayload,
-      user: { ...userPayload },
+      user: cleanedUserPayload as unknown as typeof combinedPayload.user,
       // Nest user payload as per PRD section 8 and 10.1
       // Required fields from CombinedPayload type
       // identityKey: userPayload.identityKey || "",
@@ -143,8 +170,7 @@ export async function POST(
         payload: combinedPayload,
         config: environmentConfig,
       });
-    } catch (error: Error | unknown) {
-      // logError('JWE token generation failed', error, { requestId, clientName, environment }); // Task 5
+    } catch (error: unknown) {
       const errorMessage =
         error instanceof Error
           ? error.message
@@ -196,9 +222,7 @@ export async function POST(
       },
       { status: 200 }
     );
-  } catch (error: Error | unknown) {
-    // Catch unexpected errors during the process
-    // logError('Unexpected error in token generation endpoint', error, { requestId }); // Task 5
+  } catch (error: unknown) {
     const errorMessage =
       error instanceof Error ? error.message : "Unknown error";
     console.error(
