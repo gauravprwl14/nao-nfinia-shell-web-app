@@ -26,6 +26,11 @@ export interface SessionPayload {
   callbackUrl?: string;
 }
 
+export interface User {
+  identityKey: string;
+  customers: CustomerPayload[];
+}
+
 // --- Customer Payload (Detailed Structure) ---
 
 /**
@@ -234,8 +239,7 @@ export interface CustomerPayloadWithIdentityKey {
  */
 export interface CombinedPayload {
   session: SessionPayload;
-  identityKey: string; // Unique identifier for the session or user
-  customers: CustomerPayload[];
+  user: User;
   iat: number; // Added by JWT signing process
   exp: number; // Added by JWT signing process
 }

@@ -1,0 +1,158 @@
+name: nao-configuration-multi-tenant-nonprod-cicd
+run-name: ${{ github.event.inputs.duplo_tenant }}-${{ github.event.inputs.service_name }}-${{ github.event.inputs.build_branch }}-${{ github.event.inputs.version }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_branch:
+        description: 'Source branch to build from'
+        required: true
+        default: 'dev'
+        type: string
+      duplo_tenant:
+        description: 'Duplo tenant for deployment (e.g. common-nao)'
+        required: true
+        type: string
+      service_name:
+        description: 'Service name (e.g. nao-shell-app)'
+        required: true
+        default: 'nao-shell-app'
+        type: string
+      version:
+        description: 'Version number'
+        required: true
+        default: '1.0.0'
+        type: string
+      cicd_branch:
+        description: 'Branch to get Dockerfiles from'
+        required: true
+        default: 'main'
+        type: string
+
+env:
+  BUILD_BRANCH: ${{ github.event.inputs.build_branch }}
+  DUPLO_TENANT: ${{ github.event.inputs.duplo_tenant }}
+  VERSION: ${{ github.event.inputs.version }}
+  CICD_BRANCH: ${{ github.event.inputs.cicd_branch }}
+  DUPLO_HOST: ${{ vars.DUPLO_NON_PROD_HOST }}
+  DUPLO_TOKEN: ${{ secrets.DUPLO_TOKEN_DEV }}
+  ECR_REPO: ${{ vars.PROD_ECR_REPO }}
+  SERVICE_NAME: ${{ github.event.inputs.service_name }}
+
+jobs:
+  build:
+    name: Build CI/CD
+    runs-on: [self-hosted, X64, docker-build, kubernetes]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # ========================================
+      # PRE-CLEANUP: Clean before checkout
+      # ========================================
+      - name: Pre-cleanup Workspace
+        run: |
+          echo "🧹 Pre-build workspace cleanup..."
+
+          REPO_NAME="${{ github.event.repository.name }}"
+          WORKDIR="/runner/_work/$REPO_NAME/$REPO_NAME"
+
+          if [ -d "$WORKDIR" ]; then
+            echo "Cleaning Kubernetes runner workspace..."
+            sudo rm -rf "$WORKDIR"/*
+            echo "✅ Kubernetes workspace cleaned"
+          else
+            echo "⚠️ Workspace not found (first run or fresh pod)"
+          fi
+
+          # Clean Docker resources (safe on k8s runners)
+          if command -v docker &>/dev/null; then
+            echo "🐳 Cleaning Docker resources..."
+            docker system prune -f --filter "until=24h" || true
+            docker builder prune -f --filter "until=48h" || true
+            echo "✅ Docker cleanup completed"
+          fi
+
+          echo "💾 Disk space:"
+          df -h / | tail -1
+
+          echo "✅ Pre-cleanup completed"
+
+      - name: Initial repository checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.BUILD_BRANCH }}
+          fetch-depth: 0
+          clean: true
+
+      - name: Duplo Setup
+        uses: duplocloud/actions@main
+
+      - name: Login to Amazon ECR
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2
+        with:
+          registries: ${{ vars.AWS_ACCOUNT_ID_PROD }}
+          mask-password: true
+
+      - name: Set tenant-specific configuration
+        run: |
+          echo "NAO_SHELL_APP_SECRET=nao-shell-app" >> $GITHUB_ENV
+
+      - name: Set custom version
+        run: echo "APP_VERSION=${{ env.VERSION }}-$(date +%Y%m%d).${{ github.run_number }}" >> $GITHUB_ENV
+
+      - name: Set up Docker Buildx
+        id: buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build and Push Docker Image
+        run: |
+          echo "🔐 Fetching secrets from Duplo..."
+          duploctl secret find ${{ env.NAO_SHELL_APP_SECRET }} --query SecretData --output json > secret.json
+          echo "::add-mask::$(cat secret.json)"
+          
+          echo "📝 Creating .env file from secrets..."
+          # Create .env file from secret.json
+          jq -r 'to_entries[] | "\(.key)=\(.value)"' secret.json > .env
+          
+          # Replace version tag placeholder if exists
+          sed -i "s/NEXT_PUBLIC_NAO_TAG_VERSION_VALUE/${{ env.APP_VERSION }}/g" .env || true
+          
+          echo "🐳 Building Docker image..."
+          docker buildx build --platform linux/amd64 \
+            -t ${{ env.ECR_REPO }}/nao-shell-app:${{ env.APP_VERSION }} \
+            --push .
+
+    outputs:
+      image: "${{ env.ECR_REPO }}/nao-shell-app:${{ env.APP_VERSION }}"
+
+  deploy:
+    name: Deploy CI/CD
+    runs-on: [self-hosted, X64, docker-build, kubernetes]
+    needs: build
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Duplo Setup
+        uses: duplocloud/actions/setup@v0.0.5
+
+      - name: Update nao-shell-app service image 
+        uses: duplocloud/actions/update-service@v0.0.5
+        with:
+          service: ${{ env.SERVICE_NAME }}
+          image: ${{ needs.build.outputs.image }}
+
+      - name: Deployment Summary
+        run: |
+          echo "Deployment Summary:"
+          echo "================================"
+          echo "Duplo Tenant: ${{ env.DUPLO_TENANT }}"
+          echo "Version: ${{ env.APP_VERSION }}"
+          echo "Service: ${{ env.SERVICE_NAME }}"
+          echo "Build Branch: ${{ env.BUILD_BRANCH }}"
+          echo "CICD Branch: ${{ env.CICD_BRANCH }}"
+          echo "Image: ${{ needs.build.outputs.image }}"
+          echo "================================"
+          echo "Deployment completed successfully!"
